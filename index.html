@@ -280,12 +280,14 @@ function updatePreview(){
 }
 ['valor','preco','qtd'].forEach(id=>$(id).addEventListener('input',updatePreview));
 
-$('form').addEventListener('submit',e=>{
+$('form').addEventListener('submit',async e=>{
   e.preventDefault();
   const valor=parseNum($('valor').value),preco=parseNum($('preco').value),qtd=parseNum($('qtd').value),data=$('data').value||hoje();
   if(!(valor>0)){toast('Informe o valor pago');$('valor').focus();return;}
   if(!(preco>0)&&!(qtd>0)){toast('Informe a cotação ou o BTC recebido');$('preco').focus();return;}
-  const c={id:novoId(),valor,preco:preco>0?preco:valor/qtd,data,criado:Date.now()};if(qtd>0)c.qtd=qtd;
+  const p=preco>0?preco:valor/qtd,{q:Q0,c:C0}=serie(),ref=cot()>0?cot():(Q0>0?C0/Q0:NaN);
+  if(ref>0&&(p>ref*1.6||p<ref/1.6)&&!await confirmar(`A cotação ficou ${brl(p)}, bem longe de ${brl(ref)}. Algum dígito a mais ou a menos? Salvar mesmo assim?`))return;
+  const c={id:novoId(),valor,preco:p,data,criado:Date.now()};if(qtd>0)c.qtd=qtd;
   adicionar(c);['valor','preco','qtd'].forEach(id=>$(id).value='');$('data').value=hoje();updatePreview();toast('Compra adicionada');
 });
 
