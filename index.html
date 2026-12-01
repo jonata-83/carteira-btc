@@ -137,46 +137,28 @@ details[open] summary{margin-bottom:10px}
 
   <div class="card">
     <details>
-      <summary>Backup</summary>
+      <summary id="bkSum">Backup</summary>
       <div class="btns">
         <button class="sec" id="btnBaixar" type="button">Baixar backup</button>
         <button class="sec" id="btnCopiar" type="button">Copiar backup</button>
         <button class="sec" id="btnRestaurar" type="button">Restaurar de arquivo</button>
       </div>
       <input type="file" id="arqBackup" accept=".json,application/json" hidden>
-      <div class="hint" style="margin-top:10px">Guarde o arquivo no Drive ou WhatsApp. Com o Firebase ligado, os dados já ficam na nuvem.</div>
+      <div class="hint" style="margin-top:10px" id="bkInfo"></div>
+      <div class="hint" style="margin-top:6px">Guarde o arquivo no Drive ou no WhatsApp. Se limpar o navegador, use Restaurar de arquivo.</div>
     </details>
   </div>
 
-  <div class="card">
-    <details id="fbBox">
-      <summary>Sincronizar com Firebase</summary>
-      <div class="field"><label for="fbCfg">Cole aqui o firebaseConfig do seu projeto</label>
-        <textarea id="fbCfg" placeholder='apiKey: "...", authDomain: "...", projectId: "...", appId: "..."'></textarea></div>
-      <div class="btns" style="margin-top:10px">
-        <button class="sec" id="btnFb" type="button">Ligar sincronização</button>
-        <button class="ghost danger" id="btnFbOff" type="button">Desligar</button>
-      </div>
-      <div class="hint" style="margin-top:10px">Para não precisar colar de novo nunca, preencha o FIREBASE_CONFIG no começo do script do index.html no GitHub.</div>
-    </details>
-  </div>
 
-  <div class="status" id="status">Carregando…</div>
+  <div class="status" id="status">Dados salvos neste aparelho · faça backup de vez em quando</div>
 </div>
 
 <div class="modal" id="modal"><div class="card"><p id="modalTxt"></p>
   <div class="btns" style="justify-content:flex-end"><button class="ghost" id="modalNao" type="button">Cancelar</button><button class="sec danger" id="modalSim" type="button">Confirmar</button></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 {
-// ===== Se quiser, preencha aqui o config do Firebase (fica fixo no app) =====
-// Exemplo: const FIREBASE_CONFIG = { apiKey:"...", authDomain:"...", projectId:"...", appId:"..." };
-const FIREBASE_CONFIG = null;
-// ============================================================================
-
 const $=id=>document.getElementById(id);
 const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const btcFmt=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:8,maximumFractionDigits:8});
@@ -196,9 +178,9 @@ const novoId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,
 const qtdDe=c=>c.qtd>0?c.qtd:c.valor/c.preco;
 
 const BASE_PADRAO={btc:0.30598525,custo:122032.94,data:'2026-11-30'};
-const K='carteira-btc-app-v1', KFB='carteira-btc-fbcfg';
+const K='carteira-btc-app-v1', KBK='carteira-btc-ultimo-backup';
 let st={compras:[],base:{...BASE_PADRAO},cot:null};
-let fsDoc=null, fsCol=null;
+const fsDoc=null, fsCol=null;
 
 function lerLocal(){try{const x=JSON.parse(localStorage.getItem(K));if(x){st.compras=x.compras||[];st.base=x.base||{...BASE_PADRAO};st.cot=x.cot||null;}}catch(e){}}
 function gravarLocal(){try{localStorage.setItem(K,JSON.stringify(st));}catch(e){}}
@@ -331,10 +313,15 @@ async function buscarCot(){
 $('btnCot').onclick=buscarCot;
 
 // ----- backup -----
+function marcarBackup(){try{localStorage.setItem(KBK,String(Date.now()));}catch(e){}atualizarBackupInfo();}
+function atualizarBackupInfo(){let t=0;try{t=+localStorage.getItem(KBK)||0;}catch(e){}
+  const dias=t?Math.floor((Date.now()-t)/864e5):null;
+  $('bkInfo').textContent=t?`Último backup: ${new Date(t).toLocaleDateString('pt-BR')} (${dias===0?'hoje':dias+' dia'+(dias>1?'s':'')+' atrás'})`:'Você ainda não fez nenhum backup.';
+  const atrasado=!t||dias>=7;$('bkSum').textContent=atrasado?'Backup · faça um backup ⚠':'Backup';$('bkSum').style.color=atrasado?'var(--accent)':'';}
 const backupTxt=()=>JSON.stringify({app:'carteira-btc',versao:1,gerado:new Date().toISOString(),...st},null,1);
 $('btnBaixar').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backupTxt()],{type:'application/json'}));
-  a.download=`carteira-btc-${hoje()}.json`;document.body.append(a);a.click();a.remove();toast('Backup baixado');};
-$('btnCopiar').onclick=async()=>{try{await navigator.clipboard.writeText(backupTxt());toast('Backup copiado');}catch(e){toast('Não deu para copiar');}};
+  a.download=`carteira-btc-${hoje()}.json`;document.body.append(a);a.click();a.remove();marcarBackup();toast('Backup baixado');};
+$('btnCopiar').onclick=async()=>{try{await navigator.clipboard.writeText(backupTxt());marcarBackup();toast('Backup copiado');}catch(e){toast('Não deu para copiar');}};
 $('btnRestaurar').onclick=()=>$('arqBackup').click();
 $('arqBackup').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -348,45 +335,8 @@ $('arqBackup').onchange=async e=>{
   }catch(err){toast('Arquivo de backup inválido');}
 };
 
-// ----- Firebase -----
-function lerCfgTexto(t){
-  const o={};for(const k of ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId','databaseURL']){
-    const m=t.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)o[k]=m[1];}
-  return o.apiKey&&o.projectId?o:null;
-}
-function cfgAtual(){if(FIREBASE_CONFIG)return FIREBASE_CONFIG;try{return JSON.parse(localStorage.getItem(KFB));}catch(e){return null;}}
-$('btnFb').onclick=()=>{const c=lerCfgTexto($('fbCfg').value);if(!c){toast('Não achei apiKey e projectId no texto');return;}
-  try{localStorage.setItem(KFB,JSON.stringify(c));}catch(e){}location.reload();};
-$('btnFbOff').onclick=async()=>{if(FIREBASE_CONFIG){toast('O config está fixo no index.html');return;}
-  if(await confirmar('Desligar a sincronização? Os dados continuam no aparelho e na nuvem.')){try{localStorage.removeItem(KFB);}catch(e){}location.reload();}};
-
-function iniciarFirebase(){
-  const cfg=cfgAtual();
-  if(!cfg||!window.firebase){setStatus('Salvo só neste aparelho · faça backup ou ligue o Firebase');return;}
-  try{
-    firebase.initializeApp(cfg);const db=firebase.firestore();
-    db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
-    fsDoc=db.collection('carteiraBtc').doc('principal');fsCol=fsDoc.collection('compras');
-    let primeira=true;
-    fsCol.onSnapshot(snap=>{
-      const nuvem=snap.docs.map(d=>({...d.data(),id:d.id})).filter(c=>c.valor>0&&c.preco>0);
-      if(primeira){primeira=false;
-        // primeira conexão: sobe compras que só existem no aparelho
-        const faltam=st.compras.filter(c=>!nuvem.some(n=>n.id===c.id));
-        if(!nuvem.length&&faltam.length){faltam.forEach(c=>fsCol.doc(c.id).set(c).catch(()=>{}));return;}
-      }
-      st.compras=nuvem;gravarLocal();render();
-      setStatus('Sincronizado com o Firebase'+(snap.metadata.fromCache?' · sem internet, sobe depois':''));
-    },err=>setStatus('Erro no Firebase: confira as regras do Firestore',true));
-    fsDoc.onSnapshot(s=>{const x=s.exists?s.data():null;
-      if(x){if(x.base)st.base=x.base;if(x.cot)st.cot=x.cot;gravarLocal();mostrarBase();render();}
-      else salvarMeta();},()=>{});
-    $('fbCfg').value=JSON.stringify(cfg,null,1);
-  }catch(e){setStatus('Não deu para ligar o Firebase',true);}
-}
-
 lerLocal();$('data').value=hoje();mostrarBase();render();
-iniciarFirebase();
+atualizarBackupInfo();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
