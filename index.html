@@ -139,7 +139,7 @@ details[open] summary{margin-bottom:10px}
     <details>
       <summary id="bkSum">Backup</summary>
       <div class="btns">
-        <button class="sec" id="btnBaixar" type="button">Baixar backup</button>
+        <button class="sec" id="btnBaixar" type="button">Salvar backup</button>
         <button class="sec" id="btnCopiar" type="button">Copiar backup</button>
         <button class="sec" id="btnRestaurar" type="button">Restaurar de arquivo</button>
       </div>
@@ -319,8 +319,18 @@ function atualizarBackupInfo(){let t=0;try{t=+localStorage.getItem(KBK)||0;}catc
   $('bkInfo').textContent=t?`Último backup: ${new Date(t).toLocaleDateString('pt-BR')} (${dias===0?'hoje':dias+' dia'+(dias>1?'s':'')+' atrás'})`:'Você ainda não fez nenhum backup.';
   const atrasado=!t||dias>=7;$('bkSum').textContent=atrasado?'Backup · faça um backup ⚠':'Backup';$('bkSum').style.color=atrasado?'var(--accent)':'';}
 const backupTxt=()=>JSON.stringify({app:'carteira-btc',versao:1,gerado:new Date().toISOString(),...st},null,1);
-$('btnBaixar').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backupTxt()],{type:'application/json'}));
-  a.download=`carteira-btc-${hoje()}.json`;document.body.append(a);a.click();a.remove();marcarBackup();toast('Backup baixado');};
+const NATIVO=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+$('btnBaixar').onclick=async()=>{
+  const nome=`carteira-btc-${hoje()}.json`;
+  const P=window.Capacitor&&Capacitor.Plugins;
+  if(NATIVO&&P&&P.Filesystem&&P.Share){
+    try{const r=await P.Filesystem.writeFile({path:nome,data:backupTxt(),directory:'CACHE',encoding:'utf8'});
+      await P.Share.share({title:'Backup Carteira BTC',text:'Backup da Carteira BTC',url:r.uri,dialogTitle:'Salvar backup em…'});
+      marcarBackup();toast('Backup pronto');}
+    catch(e){if(!String(e&&e.message||e).toLowerCase().includes('cancel'))toast('Não deu para salvar o backup');}
+    return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backupTxt()],{type:'application/json'}));
+  a.download=nome;document.body.append(a);a.click();a.remove();marcarBackup();toast('Backup baixado');};
 $('btnCopiar').onclick=async()=>{try{await navigator.clipboard.writeText(backupTxt());marcarBackup();toast('Backup copiado');}catch(e){toast('Não deu para copiar');}};
 $('btnRestaurar').onclick=()=>$('arqBackup').click();
 $('arqBackup').onchange=async e=>{
@@ -337,7 +347,8 @@ $('arqBackup').onchange=async e=>{
 
 lerLocal();$('data').value=hoje();mostrarBase();render();
 atualizarBackupInfo();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!NATIVO&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 }
 </script>
 </body></html>

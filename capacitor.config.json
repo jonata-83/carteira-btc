@@ -1,0 +1,6 @@
+{
+  "appId": "br.com.jl.carteirabtc",
+  "appName": "Carteira BTC",
+  "webDir": "www",
+  "android": { "backgroundColor": "#14130f" }
+}
